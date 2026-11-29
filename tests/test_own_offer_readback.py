@@ -85,6 +85,7 @@ def inventory(saved, monkeypatch):
     c.fields.update(price='15', amount='1', csrf_token='PRIVATE-CSRF', secrets='PRIVATE-CODE')
     c.owner, c.remote, c.editors, c.responses = 42, {71: {}}, {}, []
     c.trade_filter = lambda html: html
+    c.editor_page = False
     c.after_get = lambda: None
 
     def get(url, **kwargs):
@@ -98,7 +99,11 @@ def inventory(saved, monkeypatch):
             assert url.startswith('https://funpay.com/lots/offerEdit?offer=')
             offer_id = int(url.split('=')[-1])
             assert offer_id in c.remote
-            raw = json.dumps({'html': c.editors.get(offer_id, editor(c, offer_id))}).encode()
+            body = c.editors.get(offer_id, editor(c, offer_id))
+            raw = (('<html><body><form class="search"><input name="query" value=""></form>'
+                    + body.replace('<form>', '<form class="form-offer-editor">', 1)
+                    + '<script>if (a < b) {}</script></body></html>').encode()
+                   if c.editor_page else json.dumps({'html': body}).encode())
         response = SimpleNamespace(status_code=200, history=[], url=url, headers={},
             iter_content=lambda size: [raw], close=Mock())
         c.responses.append(response)
@@ -357,3 +362,21 @@ def test_failed_check_names_its_location_without_data(inventory):
     assert caught.value.reason == 'READBACK' and caught.value.where.startswith('_trade_inventory:')
     assert module._where(KeyError('secret-value')).startswith('KeyError') is True
     assert 'secret-value' not in module._where(KeyError('secret-value'))
+
+
+def test_editor_answered_as_a_full_html_page_is_read(inventory):
+    # Live FunPay (2026-11-29) answers offerEdit?offer= with a whole HTML page, not JSON.
+    c = inventory
+    c.editor_page = True
+    baseline = before(c)
+    c.remote[72] = {}
+    result = verify(c, baseline)
+    assert (result.status, result.remote_id) == (InventoryStatus.CONFIRMED, 72)
+
+
+def test_editor_select_without_explicit_choice_reads_first_option(inventory):
+    c = inventory
+    c.editor_page = True
+    c.editors[71] = editor(c, 71).replace('</form>', '<select name="fields[region2]">'
+        '<option value="">-</option><option value="7">EU</option></select></form>')
+    assert before(c).status is InventoryStatus.READY
