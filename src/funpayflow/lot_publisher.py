@@ -22,7 +22,7 @@ from FunPayAPI import Account
 from FunPayAPI.common.enums import SubCategoryTypes
 
 from .node_form import (is_safe_node_binding_name, inspect_fresh_new_form, safe_contract_proof,
-                        safe_new_form_diagnostics, _EvidenceMarkup)
+                        safe_new_form_diagnostics)
 from .node_products import selected_fields
 from .product_drafts import validate_price
 from .product_templates import safe_text
@@ -142,10 +142,8 @@ def _inventory_get(account, node_id, offer_id=None):
 
 
 def _trade_inventory(html, account_id, node_id):
-    markup = _EvidenceMarkup()
-    markup.feed(html)
-    markup.close()
-    require(markup.valid and not markup.stack, 'READBACK')
+    # No whole-page strict markup: a live FunPay page never is (inline scripts).
+    # The identity, node link, pagination and per-row checks below still apply.
     soup = BeautifulSoup(html, 'html.parser')
     bodies = soup.find_all('body')
     require(len(bodies) == 1 and soup.select_one('.user-link-name') is not None, 'READBACK')
@@ -189,10 +187,6 @@ def _trade_inventory(html, account_id, node_id):
 
 
 def _editor_inventory(html, offer_id, review):
-    markup = _EvidenceMarkup()
-    markup.feed(html)
-    markup.close()
-    require(markup.valid and not markup.stack, 'READBACK')
     soup = BeautifulSoup(html, 'html.parser')
     forms = soup.find_all('form')
     require(len(forms) == 1 and not forms[0].find('form'), 'READBACK')

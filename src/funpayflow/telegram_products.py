@@ -32,6 +32,7 @@ PUBLISH_BLOCK_REASONS = {
     'REVISION': 'черновик изменился, откройте его заново.',
     'GATE': 'бот в SAFE_MODE или перезапускается.',
     'ALREADY_CLAIMED': 'по этому черновику уже была попытка публикации.',
+    'READBACK': 'не удалось прочитать ваши лоты в этом разделе FunPay (бот сверяет их до и после отправки).',
 }
 
 
@@ -407,10 +408,11 @@ async def _publication_callback(callback, user_id, parts, store, routes):
         publisher.late_check = current
         try:
             result = await asyncio.to_thread(publisher.confirm_new, review)
-        except Exception:
+        except Exception as error:
             result = await asyncio.to_thread(publisher.outcome, review.draft_id)
-            if result is None:
-                raise PublisherError('CONTRACT_UNVERIFIED') from None
+            if result is None:      # stopped before sending: say the real reason
+                raise (error if isinstance(error, PublisherError)
+                       else PublisherError('CONTRACT_UNVERIFIED')) from None
         if result['state'] == 'CONFIRMED':
             text = (f"✅ Лот создан, ID {result['remote_id']}.\n"
                     'Он выключен: проверьте его на FunPay и включите сами.')
