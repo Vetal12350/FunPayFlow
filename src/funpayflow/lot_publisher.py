@@ -13,7 +13,9 @@ from importlib.metadata import version
 import hashlib
 import json
 import math
+import sys
 import time
+import traceback
 
 from bs4 import BeautifulSoup
 import requests
@@ -89,6 +91,7 @@ class InventoryResult:
     reason: InventoryReason
     snapshot: OwnInventory | None = field(default=None, repr=False)
     remote_id: int | None = None
+    where: str | None = None
 
 
 def _inventory_digest(value):
@@ -226,14 +229,27 @@ def _editor_inventory(html, offer_id, review):
 
 
 class PublisherError(ValueError):
-    def __init__(self, reason):
+    def __init__(self, reason, where=None):
         self.reason = reason if reason in REASONS else 'INVALID'
+        # Which check stopped it ("function:line" in this code), for the owner's
+        # report; never response data.
+        self.where = where
         super().__init__(self.reason)
 
 
 def require(condition, reason):
     if not condition:
-        raise PublisherError(reason)
+        frame = sys._getframe(1)
+        raise PublisherError(reason, f'{frame.f_code.co_name}:{frame.f_lineno}')
+
+
+def _where(error):
+    """Check location of a failure: our label, or the last frame of another exception."""
+    if isinstance(error, PublisherError):
+        return error.where
+    frames = traceback.extract_tb(error.__traceback__)
+    last = frames[-1] if frames else None
+    return f'{type(error).__name__}@{last.name}:{last.lineno}' if last else type(error).__name__
 
 
 @dataclass(frozen=True, repr=False)
@@ -517,7 +533,8 @@ class LotPublisher:
             route = RouteService(self.client, self.store).resolve_route(review.route_id)
             require(route['revision'] == review.route_revision, 'REVISION')
             before = self.capture_own_inventory(review)
-            require(before.status is InventoryStatus.READY, 'READBACK')
+            if before.status is not InventoryStatus.READY:
+                raise PublisherError('READBACK', before.where)
             transport = NewOfferTransport()
             try:
                 prepared, form, envelope = self._new_contract(review, transport)
@@ -617,9 +634,11 @@ class LotPublisher:
                 return InventoryResult(InventoryStatus.READY, InventoryReason.SNAPSHOT, snapshot)
             except PublisherError as error:
                 reason = InventoryReason.SCOPE if error.reason in {'SCOPE', 'GATE', 'REVISION'} else InventoryReason.INCOMPLETE
-            except Exception:
+                where = _where(error)
+            except Exception as error:
                 reason = InventoryReason.UNAVAILABLE
-            return InventoryResult(InventoryStatus.UNKNOWN, reason)
+                where = _where(error)
+            return InventoryResult(InventoryStatus.UNKNOWN, reason, where=where)
 
     def verify_new_own_offer(self, review, before):
         """After a future single POST: independent set difference, no receipt ID.
