@@ -347,3 +347,13 @@ def test_live_trade_page_with_scripts_is_read(inventory):
     c = inventory
     page = trade(c).replace('</body>', '<div><span></div><script>if (a < b) {}</script></body>')
     assert module._trade_inventory(page, c.owner, 986) == module._trade_inventory(trade(c), c.owner, 986)
+
+
+def test_failed_check_names_its_location_without_data(inventory):
+    c = inventory
+    page = trade(c).replace('/lots/offerEdit?node=986', '/lots/other')
+    with pytest.raises(module.PublisherError) as caught:
+        module._trade_inventory(page, c.owner, 986)
+    assert caught.value.reason == 'READBACK' and caught.value.where.startswith('_trade_inventory:')
+    assert module._where(KeyError('secret-value')).startswith('KeyError') is True
+    assert 'secret-value' not in module._where(KeyError('secret-value'))

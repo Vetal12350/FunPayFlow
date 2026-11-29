@@ -1503,7 +1503,8 @@ async def _products_callback(callback, action, user_id):
                     'чтобы не создать дубль. Проверьте свои лоты на FunPay.')
         else:
             text = ('🔒 Не получилось: ' + PUBLISH_BLOCK_REASONS.get(cause.reason, cause.reason)
-                    + ' Откройте черновик заново через «📝 Мои черновики». Ничего не отправлено.')
+                    + ' Откройте черновик заново через «📝 Мои черновики». Ничего не отправлено.'
+                    + (f'\nКод проверки (для разработчика): {cause.where}' if getattr(cause, 'where', None) else ''))
         await callback.message.answer(text)
     except NodeSelectionError:
         if user_id in _flows and _flows[user_id].get('node_state'):
