@@ -341,3 +341,9 @@ def test_inventory_is_read_and_checked_for_the_drafts_own_node(inventory, monkey
     assert seen == ['https://funpay.com/lots/1234/trade']
     with pytest.raises(module.PublisherError, match='READBACK'):
         module._inventory_get(c.client.account, 0)
+
+
+def test_live_trade_page_with_scripts_is_read(inventory):
+    c = inventory
+    page = trade(c).replace('</body>', '<div><span></div><script>if (a < b) {}</script></body>')
+    assert module._trade_inventory(page, c.owner, 986) == module._trade_inventory(trade(c), c.owner, 986)
