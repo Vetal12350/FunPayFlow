@@ -135,8 +135,8 @@ def _inventory_get(account, node_id, offer_id=None):
             require(size <= 2_000_000 and time.monotonic() - started <= 15, 'READBACK')
             chunks.append(chunk)
         raw = b''.join(chunks).decode('utf-8')
-        if offer_id is not None:
-            raw = json.loads(raw)['html']
+        if offer_id is not None and raw.lstrip().startswith('{'):
+            raw = json.loads(raw)['html']   # older FunPay: JSON; newer: the whole HTML page
         require(type(raw) is str and len(raw) <= 2_000_000, 'READBACK')
         return raw
     finally:
@@ -191,12 +191,13 @@ def _trade_inventory(html, account_id, node_id):
 
 def _editor_inventory(html, offer_id, review):
     soup = BeautifulSoup(html, 'html.parser')
-    forms = soup.find_all('form')
+    # A whole page also has other forms (search etc.): read the lot editor only.
+    forms = soup.select('form.form-offer-editor') or soup.find_all('form')
     require(len(forms) == 1 and not forms[0].find('form'), 'READBACK')
     values = {}
     wanted = {*TEXT_FIELDS.values(), 'price', 'amount', 'active',
               'deactivate_after_sale', 'auto_delivery', 'offer_id', 'node_id', 'user_id', 'currency'}
-    for control in soup.select('input[name], textarea[name], select[name]'):
+    for control in forms[0].select('input[name], textarea[name], select[name]'):
         name = control['name']
         if name not in wanted and not is_safe_node_binding_name(name):
             continue
@@ -206,8 +207,10 @@ def _editor_inventory(html, offer_id, review):
             value = control.get_text()
         elif control.name == 'select':
             selected = control.select('option[selected]')
-            require(len(selected) == 1, 'READBACK')
-            value = selected[0].get('value')
+            options = control.select('option')
+            # As a browser: no explicit choice (e.g. a page-hidden region) means the first option.
+            require(len(selected) == 1 or (not selected and options), 'READBACK')
+            value = (selected or options)[0].get('value')
         elif control.get('type') == 'checkbox':
             value = 'on' if control.has_attr('checked') else ''
         else:
