@@ -212,3 +212,19 @@ def test_page_hidden_parameter_is_never_sent_as_a_silent_default(fingerprint):
         read(live_html(extra=hidden))
     with pytest.raises(PublisherError):                     # the same select, visible: refused
         read(live_html(extra=hidden.replace(' hidden', '')))
+
+
+@pytest.mark.parametrize('errors', [
+    {'fields[region2]': 'Заполните поле', 'bad name<x>': 'x'},
+    [['fields[region2]', 'Заполните поле'], ['bad name<x>', 'x']],
+])
+def test_funpay_error_names_the_fields_it_rejected(live, errors):
+    # «Заполните все поля» alone does not say which field: show FunPay's field names.
+    c = live
+    c.create = False
+    c.body = json.dumps({'error': 'Заполните все поля', 'errors': errors}).encode()
+    c.publisher.stage_new(c.review)
+    assert c.publisher.confirm_new(c.review)['state'] == 'UNKNOWN'
+    text = c.publisher.last_server_error
+    assert text.startswith('Заполните все поля') and 'Поля: fields[region2]' in text
+    assert 'bad name' not in text
