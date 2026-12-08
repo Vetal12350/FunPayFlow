@@ -753,7 +753,12 @@ def _parse_impl(html, node_id, account_id, facts, evidence=None):
             raise NodeFormError("OFFER_CONTEXT")
     fields, names, counts = [], set(), {}
     for control in form.find_all("select"):
-        if _hidden(control):
+        # FunPay shows some selects (e.g. «Регион» for keys) only after another
+        # choice; the browser user then fills them. They are optional owner
+        # parameters here, never sent as a silent empty default.
+        conditional = _hidden(control)
+        if conditional and not (control.find("option") and control.get("name")
+                                and control.find_parent(class_="form-group")):
             continue
         group = control.find_parent(class_="form-group")
         if group is None:
@@ -771,6 +776,8 @@ def _parse_impl(html, node_id, account_id, facts, evidence=None):
                     or (type(name) is str and name.casefold() in _PLAIN_SERVICE)):
                 continue
             if not is_safe_plain_field_name(name):
+                if conditional:
+                    continue
                 facts['unsupported_name_shape'] = _unsupported_name_shape(name)
                 raise NodeFormError("FIELD_NAME_UNSUPPORTED")
         if name in names:
@@ -783,13 +790,16 @@ def _parse_impl(html, node_id, account_id, facts, evidence=None):
         html_id = control.get("id")
         if html_id is not None:
             html_id = _text(html_id, 256, normalize=False, reason='FIELD_ID')
-        labels = [label for label in group.find_all("label") if not _hidden(label)]
+        labels = [label for label in group.find_all("label") if conditional or not _hidden(label)]
         matched = [label for label in labels if html_id and label.get("for") == html_id]
         if not matched:
             matched = [label for label in labels if control in label.descendants]
         if not matched:
             matched = [label for label in labels if not label.has_attr("for")]
         if len(matched) != 1:
+            if conditional:
+                names.discard(name)
+                continue
             raise NodeFormError("LABEL_COUNT")
         label_tag = matched[0]
         label = _text(label_tag.get_text(" ", strip=True), 256, reason='LABEL_TEXT')
@@ -825,7 +835,7 @@ def _parse_impl(html, node_id, account_id, facts, evidence=None):
         counts[display] = counts.get(display, 0) + 1
         display_label = display if counts[display] == 1 else f"{display} ({counts[display]})"
         fields.append(dict(identity=name, html_name=name, html_id=html_id, label=label,
-                           display_label=display_label, kind="select", required=(
+                           display_label=display_label, kind="select", required=not conditional and (
                                control.has_attr("required") or "required" in group.get("class", [])
                                or label_tag.select_one(".text-danger") is not None or "*" in label),
                            disabled=_disabled(control), order=len(fields), options=options,

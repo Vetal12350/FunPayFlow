@@ -203,11 +203,12 @@ def test_messy_live_page_around_a_clean_form_is_accepted(fingerprint):
         read(broken)
 
 
-def test_page_hidden_parameter_is_sent_with_its_default_like_a_browser(fingerprint):
-    # FunPay hides some parameters (e.g. a region) until another choice needs them.
-    hidden = ('<div class="form-group hidden"><select name="fields[region2]">'
+def test_page_hidden_parameter_is_never_sent_as_a_silent_default(fingerprint):
+    # FunPay hides some parameters (e.g. a region) until another choice needs
+    # them; they are owner selections now, so a draft without one is refused.
+    hidden = ('<div class="form-group hidden"><label>Регион 2</label><select name="fields[region2]">'
               '<option value="">-</option><option value="7">EU</option></select></div>')
-    schema, service = read(live_html(extra=hidden))
-    assert dict(service)['fields[region2]'] == ''
+    with pytest.raises(PublisherError):
+        read(live_html(extra=hidden))
     with pytest.raises(PublisherError):                     # the same select, visible: refused
         read(live_html(extra=hidden.replace(' hidden', '')))

@@ -289,9 +289,11 @@ async def handle(callback, user_id, flow, state, operation, value, drafts):
             if selected is None and field['required']:
                 raise ValueError('Выберите обязательный параметр.')
         elif operation == 'skip' and not field['required']:
-            state['values'].pop(field['html_name'],None)
             state['explicit'].pop(field['html_name'],None)
-            selected = None
+            # Publishing needs every field: a skip keeps the form's own default.
+            selected = field.get('default_value')
+            if selected is None:
+                state['values'].pop(field['html_name'],None)
         elif operation == 'choose' and state['offset'] <= int(value) < min(len(field['options']),state['offset']+8):
             selected = field['options'][int(value)]['value']
         else:

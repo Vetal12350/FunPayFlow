@@ -254,9 +254,20 @@ def test_malformed_login_error_wrong_node_and_duplicate_names_fail_closed(html):
 
 @pytest.mark.parametrize("attr", ['hidden', 'class="hidden"', 'class="d-none"', 'style="display: none"',
                                   'style="visibility:hidden"', 'aria-hidden="true"'])
-def test_hidden_ancestors_excluded(attr):
+def test_hidden_ancestors_without_options_excluded(attr):
     html = form().replace('</form>', f'<div {attr}><div class="form-group"><select name="fields[hidden]"></select></div></div></form>')
     assert len(parse_node_form(html, 976)["fields"]) == 1
+
+
+def test_conditionally_shown_select_is_an_optional_parameter():
+    # FunPay shows «Регион» only after «Цифровой ключ» is chosen; sending it
+    # empty makes FunPay answer «Заполните все поля», so the owner must pick it.
+    region = ('<div class="form-group hidden"><label>Регион</label><select name="fields[region]" required>'
+              '<option value=""></option><option value="cis">СНГ</option></select></div>')
+    fields = parse_node_form(form().replace('</form>', region + '</form>'), 976)["fields"]
+    assert [f["html_name"] for f in fields] == ["fields[x]", "fields[region]"]
+    assert fields[1]["required"] is False and fields[1]["label"] == "Регион"
+    assert [o["label"] for o in fields[1]["options"]] == ["", "СНГ"]
 
 
 @pytest.mark.parametrize("name", ["csrf_token", "fields[session_token]", "fields[summary][ru]",
