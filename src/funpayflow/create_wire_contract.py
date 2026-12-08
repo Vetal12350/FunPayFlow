@@ -315,11 +315,18 @@ def _server_error_text(receipt):
         if type(value) is str:
             parts.append(value)
     errors = receipt.get('errors')
+    names = []
     if type(errors) is dict:
         parts += [v for v in errors.values() if type(v) is str]
+        names = list(errors)
     elif type(errors) is list:
         parts += [v for v in errors if type(v) is str]
+        names = [e[0] for e in errors if type(e) is list and e]
     text = ' '.join(BeautifulSoup(' '.join(parts), 'html.parser').get_text(' ').split())
+    # Field names only (FunPay's own control names), so the owner sees which one.
+    names = [n for n in names if type(n) is str and _CONTROL_NAME.fullmatch(n)]
+    if names:
+        text = text[:200] + ' Поля: ' + ', '.join(dict.fromkeys(names))
     return text[:300] or None
 
 
