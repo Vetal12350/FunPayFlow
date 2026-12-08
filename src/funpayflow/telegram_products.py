@@ -344,10 +344,11 @@ async def _publication_screen(callback, state):
         + f'\nЦена: {escape(review.price)} {review.currency or "— выберите валюту ниже"}'
         '\nКоличество: 1\nВыдача: ручная — ключ покупателю отправляете вы.\n'
         'Лот появится на FunPay <b>выключенным</b>: проверьте его и включите сами.\n\n'
-        '1. Выберите валюту, в которой у вас цены на FunPay.\n'
+        '1. Нажмите USD.\n'
         '2. Нажмите «🔎 Проверить форму FunPay» — бот только посмотрит форму, ничего не отправит.\n'
         'Если всё совпадёт, появится кнопка «Опубликовать 1 лот».')
-    rows = [[(currency, f'prd:pub:{token}:{currency}') for currency in ('RUB', 'USD', 'EUR')],
+    # The owner prices only in USD; RUB/EUR stay accepted for old screens.
+    rows = [[('USD', f'prd:pub:{token}:USD')],
             [('Полный RU', f'prd:pub:{token}:ru'), ('Полный EN', f'prd:pub:{token}:en')]]
     if review.currency:
         rows.append([('🔎 Проверить форму FunPay', f'prd:pub:{token}:inspect')])
