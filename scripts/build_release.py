@@ -13,7 +13,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_FILES = tuple(f"src/funpayflow/{name}" for name in (
     "__init__.py", "main.py", "telegram.py", "funpay.py", "state.py",
-    "feature_registry.py", "runtime_control.py", "runtime_events.py",
+    "feature_registry.py", "runtime_control.py", "runtime_events.py", "order_feed.py",
     "runtime_paths.py", "heartbeat.py", "plugins.py", "logger.py", "import_funpay_sales.py", "setup_config.py",
     "console_ui.py", "render_service.py",
     "autobump_schedule.py", "bump_reports.py", "lot_templates.py", "telegram_lots.py",
