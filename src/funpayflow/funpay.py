@@ -18,6 +18,8 @@ from FunPayAPI.common.enums import SubCategoryTypes
 from . import logger
 from .runtime_control import automatic_action_gate
 from .bump_reports import build_bump_report_chunks, format_seconds as _format_seconds
+from .console_ui import project_version
+from .order_feed import OrderFeed
 from .state import StateError, AUTOBUMP_SAFE_INTERVAL, error_label
 from .runtime_events import (ActionEvent, ActionKind, QueuedCriticalEvent,
                             critical_snapshot, hydrate_critical, html_preview)
@@ -91,11 +93,16 @@ def _apply_funpay_cookie_patch():
 
     original_request = requests.sessions.Session.request
 
+    client_header = f"FunPayFlow/{project_version()}"
+
     def patched_request(self, method, url, *args, **kwargs):
         is_funpay = _is_funpay_request_url(url)
 
+        if is_funpay:
+            # https://funpay.com/docs/api: every request names the program and its version.
+            kwargs["headers"] = {**(kwargs.get("headers") or {}), "FunPay-Client": client_header}
         if is_funpay and _funpay_extra_cookies:
-            headers = dict(kwargs.get("headers") or {})
+            headers = kwargs["headers"]
             cookie_key = next((k for k in headers if k.lower() == "cookie"), None)
             extra = "; ".join(f"{k}={v}" for k, v in _funpay_extra_cookies.items())
             if cookie_key:
@@ -130,6 +137,8 @@ CLOSED_BY_ADMIN_TITLE = "✅ <b>Заказ закрыт администрато
 
 
 class FunPayClient:
+    order_feed: OrderFeed | None = None  # official API orders, created with the Runner
+
     def __init__(self, golden_key: str):
         _apply_funpay_cookie_patch()
 
@@ -612,6 +621,8 @@ class FunPayClient:
                         else:
                             fixed_payload[k] = v
                     payload = fixed_payload
+                    if self.order_feed is not None:
+                        payload = self.order_feed.add_to(payload)
 
                 # Все запросы к self.account (и от Runner'а, и от поднятия лотов,
                 # и от ручных вызовов) идут строго по очереди - без этого гонка
@@ -670,6 +681,7 @@ class FunPayClient:
             self.account._history_fetch_disabled = True
 
         self.runner = FunPayAPI.Runner(self.account)
+        self.order_feed = OrderFeed(self.account, self.runner)
 
     def start_runner(self):
         """Запускает единственный producer для этого Account."""
@@ -877,6 +889,8 @@ class FunPayClient:
                 with self._account_lock:
                     updates = self.runner.get_updates()
                     events = self.runner.parse_updates(updates)
+                    if self.order_feed is not None:
+                        events += self.order_feed.read(updates)
                 for event in events:
                     with self._runner_publish_lock:
                         if is_cancelled():

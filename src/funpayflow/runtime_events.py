@@ -71,7 +71,7 @@ class ReviewCheckEvent:
     order_id: str
 
 
-_ORDER_ID = re.compile(r"[A-Z0-9]{8}\Z")
+ORDER_ID = re.compile(r"[A-Z0-9]{8}\Z")
 _ORDER_FIELDS = ("buyer_username", "buyer_id", "chat_id", "description",
                  "subcategory_name", "price", "sum", "currency", "amount", "date")
 
@@ -119,7 +119,7 @@ def critical_snapshot(event) -> CriticalSnapshot | None:
     if event.type in (event_types.NEW_ORDER, event_types.ORDER_STATUS_CHANGED):
         order = getattr(event, "order", None)
         order_id = getattr(order, "id", None)
-        if type(order_id) is not str or not _ORDER_ID.fullmatch(order_id):
+        if type(order_id) is not str or not ORDER_ID.fullmatch(order_id):
             return None
         status_names = ((FunPayAPI.types.OrderStatuses.PAID, "PAID"),
                         (FunPayAPI.types.OrderStatuses.CLOSED, "CLOSED"),
@@ -162,7 +162,7 @@ def critical_snapshot(event) -> CriticalSnapshot | None:
         nested = getattr(event, "review", None)
         order_id = getattr(nested, "order_id", None)
         kind = "NEW_REVIEW"
-    if kind and type(order_id) is str and _ORDER_ID.fullmatch(order_id):
+    if kind and type(order_id) is str and ORDER_ID.fullmatch(order_id):
         native_id = _native_id(event, nested, review_object=kind == "NEW_REVIEW")
         # Without a native ID, this is a durable trigger, not an exactly-once identity.
         identity = native_id or secrets.token_hex(16)
@@ -173,7 +173,7 @@ def critical_snapshot(event) -> CriticalSnapshot | None:
 
 def hydrate_critical(event_type: str, entity_id: str, payload: dict):
     """Reject malformed rows before they reach normal event dispatch."""
-    if type(entity_id) is not str or not _ORDER_ID.fullmatch(entity_id) or type(payload) is not dict:
+    if type(entity_id) is not str or not ORDER_ID.fullmatch(entity_id) or type(payload) is not dict:
         raise ValueError("Invalid critical event.")
     if event_type in ("NEW_FEEDBACK", "FEEDBACK_CHANGED", "NEW_REVIEW"):
         if payload != {"order_id": entity_id}:
